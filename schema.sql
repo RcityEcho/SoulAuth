@@ -125,6 +125,8 @@ DEFINE FIELD IF NOT EXISTS binding_type ON identity_binding TYPE string DEFAULT 
 DEFINE FIELD IF NOT EXISTS verification_state ON identity_binding TYPE string DEFAULT "verified";
 DEFINE FIELD IF NOT EXISTS bound_at ON identity_binding TYPE number;
 DEFINE FIELD IF NOT EXISTS revoked_at ON identity_binding TYPE option<number>;
+-- Verified Node provenance belongs to the sole canonical binding, not ActorIdentity.
+DEFINE FIELD IF NOT EXISTS canonical_source ON identity_binding TYPE option<object> FLEXIBLE;
 
 -- (provider, provider_subject) 必须联合唯一。
 --
