@@ -83,6 +83,10 @@ pub async fn rate_limit_layer<B>(
     req: Request<B>,
     next: Next<B>,
 ) -> Response {
+    // 只认 TCP 对端，不信任可伪造的代理头；账号密码锁定依旧生效。
+    if app_state.rate_limit_exempt.is_exempt(addr.ip()).await {
+        return next.run(req).await;
+    }
     let ip = client_ip(&addr, &headers, config.trust_proxy_headers);
     let endpoint = rate_limit_endpoint(&req);
 
