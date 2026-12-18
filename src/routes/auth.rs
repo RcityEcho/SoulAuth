@@ -43,7 +43,7 @@ use crate::{
         rbac::RBACService,
     },
     utils::{
-        jwt::{decode_mfa_challenge_token, AuthedUser},
+        jwt::{decode_mfa_challenge_token, AuthedUser, Claims},
         rate_limit_middleware::client_ip,
     },
     AppState,
