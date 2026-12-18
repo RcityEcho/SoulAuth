@@ -33,14 +33,14 @@ struct Config {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct Request {
-    soul_id: String,
-    source: CanonicalSource,
-    verified_at_ms: i64,
+pub(super) struct Request {
+    pub(super) soul_id: String,
+    pub(super) source: CanonicalSource,
+    pub(super) verified_at_ms: i64,
 }
 
 #[derive(Serialize)]
-struct Reply {
+pub(super) struct Reply {
     status: &'static str,
     soul_id: String,
     actor_identity_id: String,
@@ -171,7 +171,7 @@ fn validate(config: &Config, request: &Request, now: i64) -> Result<()> {
     Ok(())
 }
 
-async fn register(db: &Database, request: &Request) -> Result<Reply> {
+pub(super) async fn register(db: &Database, request: &Request) -> Result<Reply> {
     let key = format!("canonical-{:x}", Sha256::digest(request.soul_id.as_bytes()));
     let subject = uuid::Uuid::new_v4().to_string();
     db.raw_query(
@@ -197,9 +197,14 @@ async fn register(db: &Database, request: &Request) -> Result<Reply> {
         "source":request.source,"now":chrono::Utc::now().timestamp()}),
     )
     .await?;
+    read_registered(db, request).await?.ok_or(AuthError::PermissionDenied)
+}
+
+pub(super) async fn read_registered(db: &Database, request: &Request) -> Result<Option<Reply>> {
     let bindings: Vec<IdentityBinding> = db.query_take0_vec("canonical_node_readback",
         "SELECT * FROM identity_binding WHERE provider = 'soulseed' AND provider_subject = $soul_id",
         serde_json::json!({"soul_id":request.soul_id})).await?;
+    if bindings.is_empty() { return Ok(None); }
     let binding = bindings
         .first()
         .filter(|binding| {
@@ -222,7 +227,7 @@ async fn register(db: &Database, request: &Request) -> Result<Reply> {
     if actor.actor_kind != ActorKind::AiActor.as_str() || !actor.can_authenticate() {
         return Err(AuthError::PermissionDenied);
     }
-    Ok(Reply {
+    Ok(Some(Reply {
         status: "verified",
         soul_id: request.soul_id.clone(),
         actor_identity_id: format!(
@@ -230,7 +235,7 @@ async fn register(db: &Database, request: &Request) -> Result<Reply> {
             crate::utils::record_id::record_id_key_to_string(&binding.actor_identity_id)
         ),
         subject_key: actor.subject_key,
-    })
+    }))
 }
 
 #[cfg(test)]

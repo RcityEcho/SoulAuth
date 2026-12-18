@@ -4423,6 +4423,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "ed25519-dalek",
+ "hmac",
  "jsonwebtoken 8.3.0",
  "lettre",
  "oauth2",

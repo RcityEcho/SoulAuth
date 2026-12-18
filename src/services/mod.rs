@@ -19,3 +19,5 @@ pub mod user_management;
 
 #[cfg(unix)]
 pub mod canonical_node;
+#[cfg(unix)]
+pub mod canonical_node_v2;

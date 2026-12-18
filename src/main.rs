@@ -413,8 +413,12 @@ async fn main() -> anyhow::Result<()> {
     let canonical_task =
         services::canonical_node::CanonicalNodeIngress::configured()?.map(|ingress| {
             let db = shared_db.clone();
-            tokio::spawn(ingress.run(db, canonical_receiver))
+            tokio::spawn(ingress.run(db, canonical_receiver.clone()))
         });
+    #[cfg(unix)]
+    let canonical_v2_task = services::canonical_node_v2::CanonicalNodeV2Ingress::configured()?.map(|ingress| {
+        tokio::spawn(ingress.run(shared_db.clone(), canonical_receiver))
+    });
     let shutdown = async {
         shutdown_signal().await;
         #[cfg(unix)]
@@ -429,6 +433,8 @@ async fn main() -> anyhow::Result<()> {
     if let Some(task) = canonical_task {
         task.await??;
     }
+    #[cfg(unix)]
+    if let Some(task) = canonical_v2_task { task.await??; }
 
     // 停止接受新请求之后再排空审计队列。顺序不能反：先排空的话，
     // 排空期间进来的请求又会往队列里塞新事件。
