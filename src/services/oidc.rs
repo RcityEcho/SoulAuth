@@ -557,9 +557,7 @@ impl OidcService {
 
         let claims = IdTokenClaims {
             iss: self.issuer(),
-            sub: crate::utils::record_id::record_id_key_to_string(
-                user.id.as_ref().ok_or_else(|| anyhow!("User has no id"))?,
-            ),
+            sub: user.oidc_subject().map_err(|_| anyhow!("User has no id"))?,
             aud: client.client_id.clone(),
             exp,
             iat: now,
@@ -618,9 +616,7 @@ impl OidcService {
         let disclose = ClaimDisclosure::from_scope(&token.scope);
 
         Ok(UserInfoResponse {
-            sub: crate::utils::record_id::record_id_key_to_string(
-                user.id.as_ref().ok_or_else(|| anyhow!("User has no id"))?,
-            ),
+            sub: user.oidc_subject().map_err(|_| anyhow!("User has no id"))?,
             email: disclose.email.then(|| user.email.clone()),
             email_verified: disclose.email.then_some(user.is_email_verified),
             name: None, // 需要从用户档案获取

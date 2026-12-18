@@ -156,6 +156,15 @@ pub struct AuthResponse {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct UserResponse {
     pub id: String,
+    /// Exact Human OIDC `sub`, exposed only with a current authenticated Session.
+    /// This is the issuer's wire subject, not an inferred App/account mapping or
+    /// the independent actor_identity.subject_key field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_key: Option<String>,
+    /// Present only when the current authenticated endpoint binds an actual
+    /// provider Session. Generic account/login DTOs do not invent this source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_session_ref: Option<String>,
     pub email: String,
     #[serde(default)]
     pub username: String,
@@ -220,6 +229,17 @@ pub struct UpdateMembershipRequest {
 }
 
 impl User {
+    /// Shared by the existing Human OIDC issuer and its current-Session reader.
+    /// Preserve the deployed issuer's subject bytes; changing them needs a
+    /// separate identity migration, never a consumer-side guess.
+    pub fn oidc_subject(&self) -> Result<String, AuthError> {
+        self.id
+            .as_ref()
+            .map(crate::utils::record_id::record_id_key_to_string)
+            .filter(|value| !value.is_empty())
+            .ok_or(AuthError::InvalidToken)
+    }
+
     /// 账号是否处于可用状态。鉴权闸门与登录闸门都走这里，不各写各的。
     pub fn account_status_parsed(&self) -> AccountStatus {
         AccountStatus::parse(&self.account_status)
@@ -266,6 +286,8 @@ impl From<User> for UserResponse {
                 .as_ref()
                 .map(crate::utils::record_id::record_id_key_to_string)
                 .unwrap_or_default(),
+            auth_session_ref: None,
+            subject_key: None,
             email: user.email,
             username: user.username,
             is_admin: false,
@@ -352,6 +374,28 @@ mod account_status_tests {
         ));
         // 未知值同样不可用 —— 与 AccountStatus::parse 的 fail-closed 一致。
         assert!(user_with("whatever").ensure_usable().is_err());
+    }
+
+    #[test]
+    fn human_oidc_subject_keeps_existing_issuer_bytes_independent_of_mutable_account_fields() {
+        use super::{Thing, User, UserResponse};
+        let mut user = User {
+            id: Some(Thing::new("user", "retained-oidc-subject")),
+            subject_id: None,
+            email: "first@example.invalid".into(), username: "first".into(),
+            username_normalized: "first".into(), password_hash: None,
+            created_at: 0, updated_at: 0, is_email_verified: true,
+            verification_token_hash: None, verification_token_expires_at: None,
+            account_status: "Active".into(), membership_level: "FREE".into(),
+            membership_expiry: None, last_login_at: None, last_login_ip: None,
+        };
+        assert_eq!(user.oidc_subject().unwrap(), "retained-oidc-subject");
+        user.email = "changed@example.invalid".into();
+        user.username = "changed".into();
+        assert_eq!(user.oidc_subject().unwrap(), "retained-oidc-subject");
+        assert!(UserResponse::from(user.clone()).subject_key.is_none());
+        user.id = None;
+        assert!(user.oidc_subject().is_err());
     }
 
     #[test]
